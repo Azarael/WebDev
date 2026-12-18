@@ -60,14 +60,15 @@ app.get("/pens/list", (req, resp) => {
 app.get("/pens/:id", (req, resp) => {
 	let id = parseInt(req.params.id, 10)
 
-	// id was not integral
+	// check whether integral ID was supplied
 	if (isNaN(id))
 	{
 		resp.status(400).json({"error": "Bad request: You must provide a valid pen ID."})
 		return
 	}
 
-	if (id > pen_max_id) // can't possibly exist
+	// check whether ID has ever been allocated
+	if (id > pen_max_id)
 	{
 		resp.status(404).json({"error": `Not Found: No pen with ID ${id} exists.`})
 		return
@@ -76,7 +77,7 @@ app.get("/pens/:id", (req, resp) => {
 	// look up the pen at this offset
 	let target_pen = pens.find(pen => pen.id == id)
 
-	// not present in the array
+	// a type of "undefined" means not found
 	if (typeof target_pen == 'undefined')
 	{
 		resp.status(404).json({"error": `Not Found: No pen with ID ${id} exists.`})
@@ -86,6 +87,14 @@ app.get("/pens/:id", (req, resp) => {
 	// otherwise, send the corresponding JSON
 	resp.json(target_pen)
 });
+
+app.post("pens/new", (rep, resp) => {
+
+})
+
+app.delete("pens/delete/:id", (rep, resp) => {
+
+})
 
 // listen on the expected port
 app.listen(8090);
