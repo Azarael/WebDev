@@ -12,11 +12,32 @@ app.use(express.static("client"))
 // expect JSON for all incoming requests
 app.use(express.json())
 
+let pens = []
+let refills = []
+
 // load pens and refills from files
 // we execute this synchronously because we're not listening yet, 
 // and hence do not care about blocking the event loop
-let pens = JSON.parse(fs.readFileSync('pens.json', 'utf8'));
-let refills = JSON.parse(fs.readFileSync('refills.json', 'utf8'));
+try 
+{
+	pens = JSON.parse(fs.readFileSync('pens.json', 'utf8'));
+}
+catch (e)
+{	
+	// file didn't exist
+	if (e.code !== 'ENOENT')
+		throw e
+}
+try
+{
+	refills = JSON.parse(fs.readFileSync('refills.json', 'utf8'));
+}
+catch (e)
+{	
+	// file didn't exist
+	if (e.code !== 'ENOENT')
+		throw e
+}
 
 // sequenced IDs used for objects
 // yes, this will not scale or behave correctly, as gaps will be left in the sequence
@@ -25,11 +46,18 @@ let refills = JSON.parse(fs.readFileSync('refills.json', 'utf8'));
 let pen_max_id = pens.length > 0 ? pens[pens.length - 1].id : 0
 let refill_max_id = refills.length > 0 ? refills[refills.length - 1].id : 0
 
+/// <summary>GET handler for the list of all pens.
+/// Replies with the JSON array of all pens.
+/// </summary>
+app.get("/pens/list", (req, resp) => {
+	resp.json(pens)
+})
+
 /// <summary>GET handler for single pen requests. Expects a numerical ID for a pen.
 /// Replies with the JSON object corresponding to the pen with the sent ID, or else an appropriate error code and message.</summary>
 /// <param="req">Client request.</param>
 /// <param="resp">Server response structure.</param>
-app.get("pens/:id", (req, resp) => {
+app.get("/pens/:id", (req, resp) => {
 	let id = parseInt(req.params.id, 10)
 
 	// id was not integral
@@ -41,7 +69,7 @@ app.get("pens/:id", (req, resp) => {
 
 	if (id > pen_max_id) // can't possibly exist
 	{
-		resp.status(404).json({"error": "Not Found: No pen with ID {} exists.".format(id)})
+		resp.status(404).json({"error": `Not Found: No pen with ID ${id} exists.`})
 		return
 	}
 
@@ -51,21 +79,13 @@ app.get("pens/:id", (req, resp) => {
 	// not present in the array
 	if (typeof target_pen == 'undefined')
 	{
-		resp.status(404).json({"error": "Not Found: No pen with ID {} exists.".format(id)})
+		resp.status(404).json({"error": `Not Found: No pen with ID ${id} exists.`})
 		return
 	}
 
 	// otherwise, send the corresponding JSON
 	resp.json(target_pen)
 });
-
-/// <summary>GET handler for the list of all pens.
-/// Replies with the JSON array of all pens.
-/// </summary>
-app.get("pens/list", (req, resp) => {
-
-
-})
 
 // listen on the expected port
 app.listen(8090);
