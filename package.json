@@ -1,0 +1,19 @@
+{
+  "name": "pen_refill_matcher",
+  "version": "1.0.0",
+  "description": "Web Development (Black) project for first assignment.",
+  "license": "MIT",
+  "author": "Matteo Amato",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "jest"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "nodemon": "^3.1.14"
+  },
+  "devDependencies": {
+    "jest": "^30.5.2"
+  }
+}

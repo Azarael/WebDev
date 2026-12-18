@@ -1,0 +1,71 @@
+// import express module
+const express = require('express')
+// import filesystem module
+const fs = require('fs')
+
+// instantiate express
+const app = express()
+
+// set up static dependency resolution
+app.use(express.static("client"))
+
+// expect JSON for all incoming requests
+app.use(express.json())
+
+// load pens and refills from files
+// we execute this synchronously because we're not listening yet, 
+// and hence do not care about blocking the event loop
+let pens = JSON.parse(fs.readFileSync('pens.json', 'utf8'));
+let refills = JSON.parse(fs.readFileSync('refills.json', 'utf8'));
+
+// sequenced IDs used for objects
+// yes, this will not scale or behave correctly, as gaps will be left in the sequence
+// however it is stable - an id solution based on the array offset is not
+// a proper solution to this problem uses a database anyway
+let pen_max_id = pens.length > 0 ? pens[pens.length - 1].id : 0
+let refill_max_id = refills.length > 0 ? refills[refills.length - 1].id : 0
+
+/// <summary>GET handler for single pen requests. Expects a numerical ID for a pen.
+/// Replies with the JSON object corresponding to the pen with the sent ID, or else an appropriate error code and message.</summary>
+/// <param="req">Client request.</param>
+/// <param="resp">Server response structure.</param>
+app.get("pens/:id", (req, resp) => {
+	let id = parseInt(req.params.id, 10)
+
+	// id was not integral
+	if (isNaN(id))
+	{
+		resp.status(400).json({"error": "Bad request: You must provide a valid pen ID."})
+		return
+	}
+
+	if (id > pen_max_id) // can't possibly exist
+	{
+		resp.status(404).json({"error": "Not Found: No pen with ID {} exists.".format(id)})
+		return
+	}
+
+	// look up the pen at this offset
+	let target_pen = pens.find(pen => pen.id == id)
+
+	// not present in the array
+	if (typeof target_pen == 'undefined')
+	{
+		resp.status(404).json({"error": "Not Found: No pen with ID {} exists.".format(id)})
+		return
+	}
+
+	// otherwise, send the corresponding JSON
+	resp.json(target_pen)
+});
+
+/// <summary>GET handler for the list of all pens.
+/// Replies with the JSON array of all pens.
+/// </summary>
+app.get("pens/list", (req, resp) => {
+
+
+})
+
+// listen on the expected port
+app.listen(8090);
