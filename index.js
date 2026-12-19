@@ -58,7 +58,8 @@ function load()
 	}
 	catch (e)
 	{	
-		// file didn't exist
+		// ENOENT means the file doesn't exist; we swallow the exception for that
+		// anything else indicates we have an issue 
 		if (e.code !== 'ENOENT')
 			throw e
 	}
@@ -74,7 +75,8 @@ function load()
 	}
 	catch (e)
 	{	
-		// file didn't exist
+		// ENOENT means the file doesn't exist; we swallow the exception for that
+		// anything else indicates we have an issue 
 		if (e.code !== 'ENOENT')
 			throw e
 	}
@@ -85,6 +87,41 @@ function load()
 	max_pen_id = pens.length > 0 ? pens[pens.length - 1].id : 0
 	max_refill_id = refills.length > 0 ? refills[refills.length - 1].id : 0
 }
+
+//==================================================
+// JSON VALIDATORS
+//==================================================
+let pen_schema = {
+	type: "object",
+	properties:
+	{
+		name: {type: "string"},
+		type: {type: "string"},
+		price: {type: "float"},
+		width: {type: "integer"},
+		colour: {type: "string"},
+	},
+	required=["name", "type", "width", "colour"],
+	additionalProperties: true
+}
+
+const pen_validator = ajv.compile(pen_schema)
+
+let refill_schema = {
+	type: "object",
+	properties:
+	{
+		name: {type: "string"},
+		type: {type: "string"},
+		price: {type: "float"},
+		width: {type: "integer"},
+		colour: {type: "string"},
+	},
+	required=["id", "name", "price", "width", "colour"],
+	additionalProperties: true
+}
+
+const refill_validator = ajv.compile(refill_schema)
 
 //==================================================
 // UTILITY FUNCTIONS
@@ -146,8 +183,22 @@ function get_element_from_request(req, resp, arr, max_id)
 	return elem
 }
 
+function delete_element_from_request(req, resp, arr, max_id)
+{
+	let delete_index = index_of_element_from_request(req, resp, arr, max_id)
+
+	if (delete_index == -1)
+		return
+
+	// we use "splice" rather than pop and swap here to maintain the order, 
+	// so that we don't have to manually sort the list when it's replicated
+	removed = arr.splice(delete_index, 1)
+
+	return removed[0]
+}
+
 //==================================================
-// EXPRESS HTTP HANDLERS
+// EXPRESS HTTP HANDLERS - PENS
 //==================================================
 
 /// <summary>GET handler for the list of all pens.
@@ -169,27 +220,70 @@ app.get("/pens/:id", (req, resp) => {
 
 /// <summary>POST handler for creating a new pen.</summary>
 app.post("pens/new", (req, resp) => {
+	// check we have a valid pen
+	if (!pen_validator(req.body))
+		resp.status(400).json({"error": `Bad request: Your submission was not a valid pen.`})
 
+	req.body.id = ++max_pen_id
+
+	pens.push(req.body)
+
+	resp.json({"success":`Added the ${req.body.name} as ID ${max_pen_id}.`})
 })
 
 /// <summary>DELETE handler for removing a pen.</summary>
 app.delete("pens/delete/:id", (req, resp) => {
-	let delete_index = index_of_pen_from_request(req, resp)
+	let removed = delete_element_from_request(req, resp, pens, max_pen_id)	
 
-	if (delete_index == -1)
-		return
+	if (removed != 'undefined')
+		resp.json(removed)
+})
 
-	// We use "splice" rather than pop and swap here to maintain the order, 
-	// so that we don't have to manually sort the list when it's replicated
-	removed = pens.splice(delete_index, 1)
+//==================================================
+// EXPRESS HTTP HANDLERS - REFILLS
+//==================================================
 
-	resp.json(removed[0])	
+/// <summary>GET handler for the list of all refills.
+/// Simply replies with the JSON array of all refills.</summary>
+app.get("/refills/list", (req, resp) => {
+	resp.json(refills)
+})
+
+/// <summary>GET handler for single refill requests. Expects a numerical ID for a refill.
+/// Replies with the JSON object corresponding to the refill with the sent ID, or else an appropriate error code and message.</summary>
+/// <param="req">Client request.</param>
+/// <param="resp">Server response structure.</param>
+app.get("/refills/:id", (req, resp) => {
+	let refill = get_element_from_request(req, resp, refills, max_refill_id)
+
+	if (refill != 'undefined')
+		resp.json(refill)
+});
+
+/// <summary>POST handler for creating a new refill.</summary>
+app.post("refills/new", (req, resp) => {
+	// check we have a valid pen
+	if (!refill_validator(req.body))
+		resp.status(400).json({"error": `Bad request: Your submission was not a valid refill.`})
+
+	req.body.id = ++max_refill_id
+
+	refill_schema.push(req.body)
+
+	resp.json({"success":`Added the ${req.body.name} as ID ${max_refill_id}.`})
+})
+
+/// <summary>DELETE handler for removing a refill.</summary>
+app.delete("refills/delete/:id", (req, resp) => {
+	let removed = delete_element_from_request(req, resp, refills, max_refill_id)	
+
+	if (removed != 'undefined')
+		resp.json(removed)
 })
 
 //==================================================
 // EXECUTION
 //==================================================
-
 
 load()
 
