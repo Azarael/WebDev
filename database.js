@@ -2,13 +2,13 @@
 // database.js
 //
 // Used to implement saving without blocking the main thread.
-// This thread maintains a separate cache of the data in the files,
-// and entries are created or deleted via messages passed from the main thread in Node.
+// This thread maintains a separate cache of the data in the files, and entries are 
+// created or deleted via messages passed from the main thread in Node.
 //
-// It is noted that the assignment did not require asynchronicity, and that we were directed 
-// to use synchronous saving in the main thread. However, as a programmer (before AI 
-// killed that line of work), I find the notion of blocking the main thread to do 
-// I/O unacceptable.
+// It is noted that the assignment did not require asynchronicity, and that we were 
+// directed to use synchronous saving in the main thread. However, as a programmer 
+// (before AI killed that line of work :)))))))))), I find the notion of blocking 
+// the main thread to do I/O unacceptable.
 //
 // - Matteo Amato
 //==================================================================================
@@ -16,6 +16,7 @@
 //==================================================
 // MODULES
 //==================================================
+// access to message queue of the main thread
 const {parentPort} = require("worker_threads")
 // filesystem
 const fs = require('fs')
@@ -33,6 +34,7 @@ let max_pen_id;
 // Highest refill ID in use. Used to generate successive IDs.
 let max_refill_id;
 
+// Dispatch function for the database thread.
 parentPort.on("message", (msg) => {
 	switch (msg.operation)
 	{

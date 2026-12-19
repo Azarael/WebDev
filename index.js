@@ -213,6 +213,9 @@ app.post("pens/new", (req, resp) => {
 
 	pens.push(req.body)
 
+	// save to persistent storage
+	DataSaver.postMessage({"operation": "new_pen", "pen": structuredCopy(pens[pens.length])})
+
 	resp.json({"success":`Added the ${req.body.name} as ID ${max_pen_id}.`})
 })
 
@@ -221,7 +224,11 @@ app.delete("pens/delete/:id", (req, resp) => {
 	let removed = delete_element_from_request(req, resp, pens, max_pen_id)	
 
 	if (removed != 'undefined')
+	{
+		// delete from persistent storage
+		DataSaver.postMessage({"operation": "delete_pen", "id": removed.id})
 		resp.json(removed)
+	}
 })
 
 //==================================================
@@ -255,6 +262,9 @@ app.post("refills/new", (req, resp) => {
 
 	refill_schema.push(req.body)
 
+	// save to persistent storage
+	DataSaver.postMessage({"operation": "new_refill", "refill": structuredCopy(refills[refills.length])})
+
 	resp.json({"success":`Added the ${req.body.name} as ID ${max_refill_id}.`})
 })
 
@@ -263,7 +273,11 @@ app.delete("refills/delete/:id", (req, resp) => {
 	let removed = delete_element_from_request(req, resp, refills, max_refill_id)	
 
 	if (removed != 'undefined')
+	{
+		// delete from persistent storage
+		DataSaver.postMessage({"operation": "delete_refill", "id": removed.id})
 		resp.json(removed)
+	}
 })
 
 //==================================================
