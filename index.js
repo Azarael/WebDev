@@ -3,10 +3,10 @@
 //==================================================
 // express
 const express = require('express')
-// filesystem
-const fs = require('fs')
 // ajv - JSON validation
 const ajv_module = require('ajv')
+// worker - used to implement data saving thread
+const Worker = require("worker_threads").Worker
 
 //==================================================
 // MODULE OBJECT INSTANTIATIONS
@@ -43,49 +43,34 @@ let max_pen_id;
 // Highest refill ID in use. Used to generate successive IDs.
 let max_refill_id;
 
+const DataSaver = new Worker("./database.js")
+
+DataSaver.on("message", (msg) => {
+	switch (msg.operation)
+	{
+		case "load":
+			on_data_loaded(msg)
+			break
+		default:
+			console.log(`Unhandled operation ${msg.operation}`)
+	}
+})
+
+function on_data_loaded(msg)
+{
+	pens = msg.pens
+	max_pen_id = msg.max_pen_id
+	refills = msg.refills
+	max_refill_id = msg.max_refill_id
+
+	// listen on the expected port
+	app.listen(LISTEN_PORT)
+	console.log(`Listening on port ${LISTEN_PORT}`)
+}
+
 function load()
 {
-	console.log(`Loading pens...`)
-
-	// load pens and refills from files
-	// we execute this synchronously because we're not listening yet, 
-	// and hence do not care about blocking the event loop
-	
-	// load pens
-	try 
-	{
-		pens = JSON.parse(fs.readFileSync('pens.json', 'utf8'));
-	}
-	catch (e)
-	{	
-		// ENOENT means the file doesn't exist; we swallow the exception for that
-		// anything else indicates we have an issue 
-		if (e.code !== 'ENOENT')
-			throw e
-	}
-
-	console.log(`Loaded ${pens.length} pens.`)
-
-	// load refills
-	console.log(`Loading refills...`)
-
-	try
-	{
-		refills = JSON.parse(fs.readFileSync('refills.json', 'utf8'));
-	}
-	catch (e)
-	{	
-		// ENOENT means the file doesn't exist; we swallow the exception for that
-		// anything else indicates we have an issue 
-		if (e.code !== 'ENOENT')
-			throw e
-	}
-
-	console.log(`Loaded ${refills.length} refills.`)
-
-	// set maximum IDs appropriately
-	max_pen_id = pens.length > 0 ? pens[pens.length - 1].id : 0
-	max_refill_id = refills.length > 0 ? refills[refills.length - 1].id : 0
+	DataSaver.postMessage({"operation": "load"})
 }
 
 //==================================================
@@ -97,11 +82,11 @@ let pen_schema = {
 	{
 		name: {type: "string"},
 		type: {type: "string"},
-		price: {type: "float"},
+		price: {type: "integer"}, // represent as £*pp
 		width: {type: "integer"},
 		colour: {type: "string"},
 	},
-	required=["name", "type", "width", "colour"],
+	required: ["name", "type", "width", "colour"],
 	additionalProperties: true
 }
 
@@ -113,11 +98,11 @@ let refill_schema = {
 	{
 		name: {type: "string"},
 		type: {type: "string"},
-		price: {type: "float"},
+		price: {type: "integer"}, // represent as £*pp
 		width: {type: "integer"},
 		colour: {type: "string"},
 	},
-	required=["id", "name", "price", "width", "colour"],
+	required: ["id", "name", "price", "width", "colour"],
 	additionalProperties: true
 }
 
@@ -286,7 +271,3 @@ app.delete("refills/delete/:id", (req, resp) => {
 //==================================================
 
 load()
-
-// listen on the expected port
-app.listen(LISTEN_PORT)
-console.log(`Listening on port ${LISTEN_PORT}`)
