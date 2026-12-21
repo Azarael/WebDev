@@ -1,12 +1,18 @@
 [
 	{
-		"id":1,
-		"name":"Kaweco Sport",
-		"type":"Fountain Pen"
+		"id": 1,
+		"name": "Kaweco Sport",
+		"type": "Fountain Pen"
 	},
 	{
-		"id":2,
-		"name":"Tom Hessin Magnetic Series",
-		"type":"Fountain Pen"
+		"id": 2,
+		"name": "Tom Hessin Magnetic Series",
+		"type": "Fountain Pen"
+	},
+	{
+		"name": "Bic Crystal",
+		"type": "Ballpoint",
+		"id": 3,
+		"image_filename": "pen_image_a478817ce4453d6101a65aec9177df13.jpg"
 	}
 ]

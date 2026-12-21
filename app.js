@@ -66,7 +66,7 @@ const storage = multer.diskStorage
 				{
       				if (err) 
 						return cb(err)
-      				cb(null, file.fieldname + '-' + raw.toString('hex') + '.' + path.extname(file.originalname))
+      				cb(null, file.fieldname + '_' + raw.toString('hex') + path.extname(file.originalname))
 				}
 			)
 		}
@@ -75,7 +75,7 @@ const storage = multer.diskStorage
 
 function non_image_filter (req, file, cb) 
 {
-	const ext = path.extname(file.originalname).toLowerCase()
+	const ext = path.extname(file.originalname)
 
 	// first pass: check extension
 	if (!EXT_NAMES.includes(ext))
@@ -100,7 +100,7 @@ const upload = multer
 	{ 
 		storage: storage, 
 		limits: { fileSize: 4000000, files: 1 }, 
-		fileFilter: non_image_filter() 
+		fileFilter: non_image_filter 
 	}
 )
 
@@ -149,6 +149,8 @@ function on_data_loaded(msg)
 	refills = msg.refills
 	max_refill_id = msg.max_refill_id
 
+	console.log(`Loaded ${pens.length} pens and ${refills.length} refills.`)
+
 	loader_callback()
 }
 
@@ -166,12 +168,12 @@ let pen_schema = {
 	properties:
 	{
 		name: {type: "string"},
-		type: {type: "string"},
-		price: {type: "integer"}, // represent as £*pp
-		width: {type: "integer"},
-		colour: {type: "string"},
+		type: {type: "string"}//,
+		//price: {type: "integer"}, // represent as £*pp
+		//width: {type: "integer"},
+		//colour: {type: "string"},
 	},
-	required: ["name", "type", "width", "colour"],
+	required: ["name", "type"], // "width", "colour"],
 	additionalProperties: true
 }
 
@@ -289,27 +291,35 @@ app.get("/pens/:id", (req, resp) => {
 });
 
 /// <summary>POST handler for creating a new pen.</summary>
-app.post("pens/new", upload.single('pen_image'), (req, resp) => {
+app.post("/pens/new", upload.single('pen_image'), (req, resp) => {
+	
+	console.log(`POST: /pens/new: image filename: ${req.file.filename}, pen: ${req.body.pen}`)
+
+	pen_json = JSON.parse(req.body.pen)
+
 	// check we have a valid pen
-	if (!pen_validator(req.body))
+	if (!pen_validator(pen_json))
 	{
 		resp.status(400).json({"error": `Bad request: Your submission was not a valid pen.`})
+		console.log(pen_validator.errors)
 		return
 	}
 
-	req.body.id = ++max_pen_id
-	req.body.image_filename = req.file.filename
+	pen_json.id = ++max_pen_id
+	pen_json.image_filename = req.file.filename
 
-	pens.push(req.body)
+	pens.push(pen_json)
+
+	console.log(`Saving ${pen_json.name} with ID ${pen_json.id}...`)
 
 	// save to persistent storage
-	DataSaver.postMessage({"operation": "new_pen", "pen": structuredCopy(pens[pens.length])})
+	DataSaver.postMessage({"operation": "new_pen", "element": structuredClone(pens[pens.length-1])})
 
-	resp.json({"success":`Added the ${req.body.name} as ID ${max_pen_id}.`})
+	resp.json({"success":`Added the ${pen_json.name} as ID ${max_pen_id}.`})
 })
 
 /// <summary>DELETE handler for removing a pen.</summary>
-app.delete("pens/delete/:id", (req, resp) => {
+app.delete("/pens/delete/:id", (req, resp) => {
 	let removed = delete_element_from_request(req, resp, pens, max_pen_id)	
 
 	if (removed === 'undefined')
@@ -342,27 +352,30 @@ app.get("/refills/:id", (req, resp) => {
 });
 
 /// <summary>POST handler for creating a new refill.</summary>
-app.post("refills/new", upload.single('refill_image'), (req, resp) => {
-	// check we have a valid pen
-	if (!refill_validator(req.body))
+app.post("/refills/new", upload.single('refill_image'), (req, resp) => {
+
+	refill_json = JSON.parse(req.body.refill)
+
+	// check we have a valid refill
+	if (!refill_validator(refill_json))
 	{
 		resp.status(400).json({"error": `Bad request: Your submission was not a valid refill.`})
 		return
 	}
 
-	req.body.id = ++max_refill_id
-	req.body.image_filename = req.file.filename
+	refill_json.id = ++max_refill_id
+	refill_json.image_filename = req.file.filename
 
-	refill_schema.push(req.body)
+	refill_schema.push(refill_json)
 
 	// save to persistent storage
-	DataSaver.postMessage({"operation": "new_refill", "refill": structuredCopy(refills[refills.length])})
+	DataSaver.postMessage({"operation": "new_refill", "element": refills[refills.length-1]})
 
-	resp.json({"success":`Added the ${req.body.name} as ID ${max_refill_id}.`})
+	resp.json({"success":`Added the ${rrefill_json.name} as ID ${max_refill_id}.`})
 })
 
 /// <summary>DELETE handler for removing a refill.</summary>
-app.delete("refills/delete/:id", (req, resp) => {
+app.delete("/refills/delete/:id", (req, resp) => {
 	let removed = delete_element_from_request(req, resp, refills, max_refill_id)	
 
 	if (removed !== 'undefined')

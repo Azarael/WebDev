@@ -45,27 +45,25 @@ parentPort.on("message", (msg) => {
 			load_from_files()
 			break
 		case "new_pen":
-			create_pen(operation.element)
+			create_pen(msg.element)
 			break
 		case "new_refill":
-			create_refill(operation.element)
+			create_refill(data.element)
 			break
 		case "delete_pen":
-			delete_pen(operation.index)
+			delete_pen(data.index)
 			break
 		case "delete_refill":
-			delete_refill(operation.index)
+			delete_refill(data.index)
 			break
 		default:
-			console.log(`DataSaver: Unrecognized operation ${msg.operation}`)
+			console.log(`DataSaver: Unrecognized operation "${msg.data.operation}"`)
 	}
 })
 
 function load_from_files()
 {
-	console.log(`Loading pens...`)
-	
-	try 
+		try 
 	{
 		pen_cache = JSON.parse(fs.readFileSync('pens.json', 'utf8'));
 	}
@@ -76,10 +74,6 @@ function load_from_files()
 		if (e.code !== 'ENOENT')
 			throw e
 	}
-
-	console.log(`Loaded ${pen_cache.length} pens.`)
-
-	console.log(`Loading refills...`)
 
 	try
 	{
@@ -92,8 +86,6 @@ function load_from_files()
 		if (e.code !== 'ENOENT')
 			throw e
 	}
-
-	console.log(`Loaded ${refill_cache.length} refills.`)
 
 	// set maximum IDs appropriately
 	max_pen_id = pen_cache.length > 0 ? pen_cache[pen_cache.length - 1].id : 0
@@ -114,6 +106,8 @@ function load_from_files()
 
 function create_pen(pen)
 {
+	console.log(`Database thread pen save...`)
+
 	pen_cache.push(pen)
 
 	save_pens()
@@ -161,9 +155,9 @@ function delete_refill(id)
 function save_array(path, array)
 {
 	// use temporary for atomicity
-	fs.writeFileSync(`temp_${path}`, JSON.stringify(array))
+	fs.writeFileSync(`temp_${path}`, JSON.stringify(array, null, '\t'))
 
-	fs.rename(`temp_${path}`, path)
+	fs.rename(`temp_${path}`, path, (err) => { if (err) throw err })
 }
 
 function save_pens()
