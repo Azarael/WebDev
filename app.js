@@ -1,3 +1,10 @@
+//==================================================================================
+// app.js
+//
+// Contains the Express routing handlers.
+//
+// - Matteo Amato
+//==================================================================================
 //==================================================
 // MODULE DECLARATIONS
 //==================================================
@@ -7,6 +14,12 @@ const express = require('express')
 const ajv_module = require('ajv')
 // worker - used to implement data saving thread
 const Worker = require("worker_threads").Worker
+// multer - used to handle multipart form data (image upload)
+const multer  = require('multer')
+// crypto - used to handle filename generation
+const crypto = require('crypto')
+// path - needed to extract the original path when saving with multer
+const path = require('path')
 
 //==================================================
 // MODULE OBJECT INSTANTIATIONS
@@ -15,6 +28,81 @@ const Worker = require("worker_threads").Worker
 const app = express()
 // ajv
 const ajv = new ajv_module()
+
+//==================================================
+// MULTER IMAGE HANDLING
+//==================================================
+
+// Valid image extension names
+const EXT_NAMES = 
+[ 
+	".gif",
+	".jpeg",
+	".jpg",
+	".png",
+	".webp"
+]
+
+// Valid MIME types for image uploads
+const IMAGE_MIMES = 
+[
+	"image/gif", 	// Graphics Interchange Format (GIF)
+	"image/jpeg", 	// Joint Photographic Expert Group image (JPEG)
+	"image/png", 	// Portable Network Graphics (PNG)
+	"image/webp" 	// Web Picture format (WEBP)
+]
+
+// Disk storage definition to generate suitable image filename
+const storage = multer.diskStorage
+(
+	{
+		destination: './client/images',
+		filename: function(req, file, cb)
+		{
+			crypto.randomBytes
+			(
+				16, 
+				function (err, raw) 
+				{
+      				if (err) 
+						return cb(err)
+      				cb(null, file.fieldname + '-' + raw.toString('hex') + '.' + path.extname(file.originalname))
+				}
+			)
+		}
+	}
+)
+
+function non_image_filter (req, file, cb) 
+{
+	const ext = path.extname(file.originalname).toLowerCase()
+
+	// first pass: check extension
+	if (!EXT_NAMES.includes(ext))
+	{
+		cb(null, false)
+		return
+	}
+
+	// second pass: check mime type
+	if (!IMAGE_MIMES.includes(file.mimetype))
+	{
+		cb(null, false)
+		return
+	}
+
+	cb(null, true)
+}
+
+// upload dest
+const upload = multer
+(
+	{ 
+		storage: storage, 
+		limits: { fileSize: 4000000, files: 1 }, 
+		fileFilter: non_image_filter() 
+	}
+)
 
 //==================================================
 // EXPRESS HANDLERS
@@ -28,9 +116,9 @@ app.use(express.json())
 //==================================================
 // GLOBALS
 //==================================================
-// Array of pens, sorted by ID.
+// pen array, sorted by ID
 let pens = []
-// Array of refills, sorted by ID.
+// refill array, sorted by ID
 let refills = []
 
 // Highest pen ID in use. Used to generate successive IDs.
@@ -40,6 +128,7 @@ let max_refill_id;
 
 const DataSaver = new Worker("./database.js")
 
+// Callback set by external code, called when the initial load completes
 let loader_callback = () => {}
 
 DataSaver.on("message", (msg) => {
@@ -148,14 +237,14 @@ function get_element_from_request(req, resp, arr, max_id)
 {
 	id = validate_element_id_from_request(req, resp, max_id)
 
-	if (typeof id == 'undefined')
+	if (typeof id === 'undefined')
 		return
 
 	// look up the element at this offset
 	let elem = arr.find(elem => elem.id == id)
 
 	// a type of "undefined" means not found
-	if (typeof elem == 'undefined')
+	if (typeof elem === 'undefined')
 	{
 		resp.status(404).json({"error": `Not Found: No element with ID ${id} exists.`})
 		return
@@ -195,17 +284,21 @@ app.get("/pens/list", (req, resp) => {
 app.get("/pens/:id", (req, resp) => {
 	let pen = get_element_from_request(req, resp, pens, max_pen_id)
 
-	if (pen != 'undefined')
+	if (pen !== 'undefined')
 		resp.json(pen)
 });
 
 /// <summary>POST handler for creating a new pen.</summary>
-app.post("pens/new", (req, resp) => {
+app.post("pens/new", upload.single('pen_image'), (req, resp) => {
 	// check we have a valid pen
 	if (!pen_validator(req.body))
+	{
 		resp.status(400).json({"error": `Bad request: Your submission was not a valid pen.`})
+		return
+	}
 
 	req.body.id = ++max_pen_id
+	req.body.image_filename = req.file.filename
 
 	pens.push(req.body)
 
@@ -219,7 +312,7 @@ app.post("pens/new", (req, resp) => {
 app.delete("pens/delete/:id", (req, resp) => {
 	let removed = delete_element_from_request(req, resp, pens, max_pen_id)	
 
-	if (removed != 'undefined')
+	if (removed === 'undefined')
 	{
 		// delete from persistent storage
 		DataSaver.postMessage({"operation": "delete_pen", "id": removed.id})
@@ -244,17 +337,21 @@ app.get("/refills/list", (req, resp) => {
 app.get("/refills/:id", (req, resp) => {
 	let refill = get_element_from_request(req, resp, refills, max_refill_id)
 
-	if (refill != 'undefined')
+	if (refill !== 'undefined')
 		resp.json(refill)
 });
 
 /// <summary>POST handler for creating a new refill.</summary>
-app.post("refills/new", (req, resp) => {
+app.post("refills/new", upload.single('refill_image'), (req, resp) => {
 	// check we have a valid pen
 	if (!refill_validator(req.body))
+	{
 		resp.status(400).json({"error": `Bad request: Your submission was not a valid refill.`})
+		return
+	}
 
 	req.body.id = ++max_refill_id
+	req.body.image_filename = req.file.filename
 
 	refill_schema.push(req.body)
 
@@ -268,7 +365,7 @@ app.post("refills/new", (req, resp) => {
 app.delete("refills/delete/:id", (req, resp) => {
 	let removed = delete_element_from_request(req, resp, refills, max_refill_id)	
 
-	if (removed != 'undefined')
+	if (removed !== 'undefined')
 	{
 		// delete from persistent storage
 		DataSaver.postMessage({"operation": "delete_refill", "id": removed.id})

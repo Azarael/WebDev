@@ -34,6 +34,9 @@ let max_pen_id;
 // Highest refill ID in use. Used to generate successive IDs.
 let max_refill_id;
 
+//==================================================
+// IMPLEMENTATION
+//==================================================
 // Dispatch function for the database thread.
 parentPort.on("message", (msg) => {
 	switch (msg.operation)
