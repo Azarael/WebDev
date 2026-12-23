@@ -1,0 +1,18 @@
+[
+	{
+		"pen_id": 1,
+		"refill_id": 1
+	},
+	{
+		"pen_id": 2,
+		"refill_id": 1
+	},
+	{
+		"pen_id": 2,
+		"refill_id": 2
+	},
+	{
+		"pen_id": 3,
+		"refill_id": 3
+	}
+]

@@ -28,6 +28,8 @@ const fs = require('fs')
 let pen_cache = []
 // Array of refills, sorted by ID.
 let refill_cache = []
+// Cache for link table between pens and refills.
+let link_table_cache;
 
 // Highest pen ID in use. Used to generate successive IDs.
 let max_pen_id;
@@ -44,18 +46,27 @@ parentPort.on("message", (msg) => {
 		case "load":
 			load_from_files()
 			break
+
 		case "new_pen":
 			create_pen(msg.element)
 			break
 		case "new_refill":
 			create_refill(data.element)
 			break
+		case "new_link":
+			create_link(data.element)
+			break
+
 		case "delete_pen":
 			delete_pen(data.index)
 			break
 		case "delete_refill":
 			delete_refill(data.index)
 			break
+		case "delete_link":
+			delete_link(data.index)
+			break
+
 		default:
 			console.log(`DataSaver: Unrecognized operation "${msg.data.operation}"`)
 	}
@@ -87,6 +98,18 @@ function load_from_files()
 			throw e
 	}
 
+	try
+	{
+		link_table_cache = JSON.parse(fs.readFileSync('link_table.json', 'utf8'));
+	}
+	catch (e)
+	{	
+		// ENOENT means the file doesn't exist; we swallow the exception for that
+		// anything else indicates we have an issue 
+		if (e.code !== 'ENOENT')
+			throw e
+	}
+
 	// set maximum IDs appropriately
 	max_pen_id = pen_cache.length > 0 ? pen_cache[pen_cache.length - 1].id : 0
 	max_refill_id = refill_cache.length > 0 ? refill_cache[refill_cache.length - 1].id : 0
@@ -99,7 +122,8 @@ function load_from_files()
 			"max_pen_id": max_pen_id, 
 			"max_refill_id": max_refill_id, 
 			"pens": structuredClone(pen_cache), 
-			"refills": structuredClone(refill_cache) 
+			"refills": structuredClone(refill_cache),
+			"link_table": structuredClone(link_table_cache)
 		}
 	)
 }
@@ -118,6 +142,13 @@ function create_refill(refill)
 	refill_cache.push(refill)
 
 	save_refills()
+}
+
+function create_link(link)
+{
+	link_table_cache.push(link)
+
+	save_link_table()
 }
 
 function delete_element(id, arr)
@@ -152,6 +183,29 @@ function delete_refill(id)
 		save_refills()
 }
 
+function delete_link(pen_id, refill_id)
+{
+	let index = -1 
+
+	for (let i = 0; i < arr.length; ++i)
+	{
+		if (arr[i].pen_id == pen_id && arr[i].refill_id == refill_id)
+		{
+			index = i
+			break
+		}
+	}
+
+	if (index != -1)
+	{
+		arr.splice(index, 1)
+		save_link_table()
+		return true
+	}
+
+	return false	
+}
+
 function save_array(path, array)
 {
 	// use temporary for atomicity
@@ -168,4 +222,9 @@ function save_pens()
 function save_refills()
 {
 	save_array("refills.json", refill_cache)
+}
+
+function save_link_table()
+{
+	save_array("link_table.json", link_table_cache)
 }

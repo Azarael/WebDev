@@ -73,7 +73,7 @@ const storage = multer.diskStorage
 	}
 )
 
-function non_image_filter (req, file, cb) 
+function image_filter (req, file, cb) 
 {
 	const ext = path.extname(file.originalname)
 
@@ -100,7 +100,7 @@ const upload = multer
 	{ 
 		storage: storage, 
 		limits: { fileSize: 4000000, files: 1 }, 
-		fileFilter: non_image_filter 
+		fileFilter: image_filter 
 	}
 )
 
@@ -120,16 +120,27 @@ app.use(express.json())
 let pens = []
 // refill array, sorted by ID
 let refills = []
+// link table for pens and refills
+let link_table = []
 
 // Highest pen ID in use. Used to generate successive IDs.
 let max_pen_id;
 // Highest refill ID in use. Used to generate successive IDs.
 let max_refill_id;
 
+//==================================================
+// STARTUP
+//==================================================
 const DataSaver = new Worker("./database.js")
 
 // Callback set by external code, called when the initial load completes
 let loader_callback = () => {}
+
+function start_server(callback)
+{
+	loader_callback = callback
+	DataSaver.postMessage({"operation": "load"})
+}
 
 DataSaver.on("message", (msg) => {
 	switch (msg.operation)
@@ -148,16 +159,31 @@ function on_data_loaded(msg)
 	max_pen_id = msg.max_pen_id
 	refills = msg.refills
 	max_refill_id = msg.max_refill_id
+	link_table = msg.link_table
 
-	console.log(`Loaded ${pens.length} pens and ${refills.length} refills.`)
+	// Create the relationship linkages
+	for (link of link_table_cache)
+	{
+		pen = pen_cache.find(elem => elem.id == link.pen_id)
+		refill = refill_cache.find(elem => elem.id == link.refill_id)
+
+		if (typeof pen === 'undefined' || typeof refill === 'undefined')
+			continue;
+
+		// Create the arrays as needed
+		if (!Object.hasOwn(pen, 'refill_ids'))
+			pen.refill_ids = []
+
+		if (!Object.hasOwn(refill, 'pen_ids'))
+			refill.pen_ids = []
+
+		pen.refill_ids.push(link.refill_id)
+		refill.pen_ids.push(link.pen_id)
+	}
+
+	console.log(`Loaded ${pens.length} pen(s), ${refills.length} refill(s) and ${link_table.length} link table entries.`)
 
 	loader_callback()
-}
-
-function start_server(callback)
-{
-	loader_callback = callback
-	DataSaver.postMessage({"operation": "load"})
 }
 
 //==================================================
@@ -269,6 +295,24 @@ function delete_element_from_request(req, resp, arr, max_id)
 	return removed[0]
 }
 
+function link_refills(pen)
+{
+	pen.refill_ids = []
+
+	for (link of link_table)
+	{
+		if (link.pen_id != pen.id)
+			continue
+
+		let refill = refills.find(elem => elem.id == link.refill_id)
+
+		if (typeof refill !== 'undefined')
+			pen.refill_ids.push(refill)
+	}
+
+	return pen
+}
+
 //==================================================
 // EXPRESS HTTP HANDLERS - PENS
 //==================================================
@@ -287,7 +331,10 @@ app.get("/pens/:id", (req, resp) => {
 	let pen = get_element_from_request(req, resp, pens, max_pen_id)
 
 	if (pen !== 'undefined')
+	{
+		link_refills(pen)
 		resp.json(pen)
+	}
 });
 
 /// <summary>POST handler for creating a new pen.</summary>

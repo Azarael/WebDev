@@ -1,0 +1,17 @@
+[
+	{
+		"id": 1,
+		"name": "International Short Cartridge",
+		"type": "Fountain Pen"
+	},
+	{
+		"id": 2,
+		"name": "International Long Cartridge",
+		"type": "Fountain Pen"
+	},
+	{
+		"id": 3,
+		"name": "Japan-Style Refill",
+		"type": "Ballpoint"
+	}
+]
