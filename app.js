@@ -120,8 +120,6 @@ app.use(express.json())
 let pens = []
 // refill array, sorted by ID
 let refills = []
-// link table for pens and refills
-let link_table = []
 
 // Highest pen ID in use. Used to generate successive IDs.
 let max_pen_id;
@@ -159,13 +157,12 @@ function on_data_loaded(msg)
 	max_pen_id = msg.max_pen_id
 	refills = msg.refills
 	max_refill_id = msg.max_refill_id
-	link_table = msg.link_table
 
 	// Create the relationship linkages
-	for (link of link_table_cache)
+	for (link of msg.link_table)
 	{
-		pen = pen_cache.find(elem => elem.id == link.pen_id)
-		refill = refill_cache.find(elem => elem.id == link.refill_id)
+		pen = pens.find(elem => elem.id == link.pen_id)
+		refill = refills.find(elem => elem.id == link.refill_id)
 
 		if (typeof pen === 'undefined' || typeof refill === 'undefined')
 			continue;
@@ -181,7 +178,7 @@ function on_data_loaded(msg)
 		refill.pen_ids.push(link.pen_id)
 	}
 
-	console.log(`Loaded ${pens.length} pen(s), ${refills.length} refill(s) and ${link_table.length} link table entries.`)
+	console.log(`Loaded ${pens.length} pen(s), ${refills.length} refill(s) and ${msg.link_table.length} link table entries.`)
 
 	loader_callback()
 }
@@ -254,11 +251,7 @@ function index_of_element_from_request(req, resp, arr, max_id)
 	if (typeof id === 'undefined')
 		return -1
 
-	for (let i = 0; i < arr.length; ++i)
-		if (arr[i].id == id)
-			return i
-
-	return -1
+	return arr.findIndex(elem => elem.id === id)
 }
 
 function get_element_from_request(req, resp, arr, max_id)
@@ -295,24 +288,6 @@ function delete_element_from_request(req, resp, arr, max_id)
 	return removed[0]
 }
 
-function link_refills(pen)
-{
-	pen.refill_ids = []
-
-	for (link of link_table)
-	{
-		if (link.pen_id != pen.id)
-			continue
-
-		let refill = refills.find(elem => elem.id == link.refill_id)
-
-		if (typeof refill !== 'undefined')
-			pen.refill_ids.push(refill)
-	}
-
-	return pen
-}
-
 //==================================================
 // EXPRESS HTTP HANDLERS - PENS
 //==================================================
@@ -331,10 +306,7 @@ app.get("/pens/:id", (req, resp) => {
 	let pen = get_element_from_request(req, resp, pens, max_pen_id)
 
 	if (pen !== 'undefined')
-	{
-		link_refills(pen)
 		resp.json(pen)
-	}
 });
 
 /// <summary>POST handler for creating a new pen.</summary>
@@ -367,14 +339,38 @@ app.post("/pens/new", upload.single('pen_image'), (req, resp) => {
 
 /// <summary>DELETE handler for removing a pen.</summary>
 app.delete("/pens/delete/:id", (req, resp) => {
-	let removed = delete_element_from_request(req, resp, pens, max_pen_id)	
+	let pen = delete_element_from_request(req, resp, pens, max_pen_id)	
 
-	if (removed === 'undefined')
+	// nothing was deleted
+	if (pen === 'undefined')
+		return
+
+	// handle linkages
+	if (Object.hasOwn(removed, 'refill_ids'))
 	{
-		// delete from persistent storage
-		DataSaver.postMessage({"operation": "delete_pen", "id": removed.id})
-		resp.json(removed)
+		// remove any entity links
+		for (refill of refills)
+		{
+			if (!pen.refill_ids.includes(refill.id))
+				continue // current refill wasn't linked to the removed pen
+
+			// remove the pen from the refill
+			index = refills.pen_ids.findIndex(id => id === pen.id)
+
+			if (index != -1)
+				refills.pen_ids.splice(index, 1)
+
+			// remove the refill from the pen
+			index = pen.refill_ids.findIndex(id => id === removed.id)
+
+			if (index != -1)
+				pen.refill_ids.splice(index, 1)
+		}
 	}
+
+	// delete from persistent storage
+	DataSaver.postMessage({"operation": "delete_pen", "id": pen.id})
+	resp.json(pen)
 })
 
 //==================================================
@@ -423,14 +419,36 @@ app.post("/refills/new", upload.single('refill_image'), (req, resp) => {
 
 /// <summary>DELETE handler for removing a refill.</summary>
 app.delete("/refills/delete/:id", (req, resp) => {
-	let removed = delete_element_from_request(req, resp, refills, max_refill_id)	
+	let refill = delete_element_from_request(req, resp, refills, max_refill_id)	
 
-	if (removed !== 'undefined')
+	if (refill === 'undefined')
+		return
+
+	if (Object.hasOwn(removed, 'pen_ids'))
 	{
-		// delete from persistent storage
-		DataSaver.postMessage({"operation": "delete_refill", "id": removed.id})
-		resp.json(removed)
+		// remove any entity links
+		for (pen of pens)
+		{
+			if (!refill.pen_ids.includes(pen.id))
+				continue // not a refill for this pen
+
+			// remove the refill from the pen
+			index = pen.refill_ids.findIndex(id => id === removed.id)
+
+			if (index != -1)
+				pen.refill_ids.splice(index, 1)
+
+			// remove the pen from the refill
+			index = refill.pen_ids.findIndex(id => id === pen.id)
+
+			if (index != -1)
+				refill.pen_ids.splice(index, 1)
+		}
 	}
+
+	// delete from persistent storage
+	DataSaver.postMessage({"operation": "delete_refill", "id": removed.id})
+	resp.json(refill)
 })
 
 module.exports = { app, start_server }

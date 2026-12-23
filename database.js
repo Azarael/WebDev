@@ -25,9 +25,9 @@ const fs = require('fs')
 // FILE CACHE
 //==================================================
 // Array of pens, sorted by ID.
-let pen_cache = []
+let pen_cache;
 // Array of refills, sorted by ID.
-let refill_cache = []
+let refill_cache;
 // Cache for link table between pens and refills.
 let link_table_cache;
 
